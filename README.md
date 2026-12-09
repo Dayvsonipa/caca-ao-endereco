@@ -2,11 +2,11 @@
 
 Jogo didático da **Aula 07 — Memória e endereçamento** (Arquitetura e Organização de Computadores).
 
-O aluno faz o papel da CPU: parte da primeira instrução (PC), lê caixas de uma memória de 128 bytes,
-segue saltos, ponteiros e escritas e monta uma frase sobre informática.
+Jogar: https://dayvsonipa.github.io/caca-ao-endereco/
 
-- Página única (`index.html`), sem servidor: funciona no GitHub Pages.
-- Professor informa **quadro** (1–4) e **número**; todos que digitarem os mesmos valores recebem a mesma memória.
-- Conceitos praticados: endereço × conteúdo, leitura × escrita, registrador A, modos imediato/direto/indireto,
-  texto terminado em zero, decimal/hexadecimal/binário e ASCII.
-- O botão **Como jogar** explica as regras com um exemplo.
+O aluno abre um endereço da tabela, converte a pista, acha a letra na tabela ASCII, grava no registrador
+indicado e segue para o próximo endereço, até formar uma frase sobre informática.
+
+- Página única (`index.html`), sem servidor.
+- O professor informa o **quadro** (1 a 4) e o **número**: quem usa os mesmos valores recebe a mesma memória.
+- Conceitos praticados: endereço × conteúdo, escrita em registrador, decimal/hexadecimal/binário e ASCII.
