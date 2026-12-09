@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caça ao Endereço</title>
+<meta name="claude:search" content="Jogo didático de memória e endereçamento: um mapa de 128 bytes onde cada caixa guarda uma instrução, um número ou um endereço. A partir da primeira instrução, o aluno lê caixas, segue saltos, ponteiros e escritas e monta uma frase secreta sobre informática. Visual de chip sobre placa de circuito, estilo hexdump, com manual da CPU, tabela ASCII e contagem de acessos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: jogo de sala de aula, clima de bancada de eletrônica, direto e encorajador.
+   IDEA: um chip de memória aberto sobre a placa — um hexdump que se revela caixa a caixa.
+   PICTURE: o próprio mapa de 128 bytes, emoldurado como um CI com pinos dourados.
+   COLOUR and TYPE: verde de placa, cobre/ouro das trilhas, vermelho de sinal para o PC; Chakra Petch + IBM Plex.
+   LAYOUT: chip à esquerda ocupando a tela; à direita a bancada (inspetor, registradores, saída, manual). */
+:root{color-scheme:dark;--bg:#0a3327;--bg2:#0e4232;--trace:#1c6a50;--chip:#111714;--chip2:#1a221e;--gold:#e3b24f;--ink:#e9f4ee;--mut:#9cc2b1;--red:#ff5c4d;--cyan:#6fdcf5;--ok:#7be0a1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;
+ background-image:linear-gradient(90deg,transparent 0 47px,#ffffff08 47px 48px),linear-gradient(transparent 0 47px,#ffffff08 47px 48px);background-size:48px 48px}
+button,input,select{font:inherit;color:inherit}
+h1,h2{font-family:"Chakra Petch",sans-serif;margin:0;line-height:1.05}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:19px;margin-bottom:10px}
+.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between;padding:22px max(4vw,16px) 8px;max-width:1340px;margin:auto}
+.top p{margin:4px 0 0;color:var(--mut)}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:var(--chip);border:1px solid var(--trace);border-radius:8px;padding:6px 12px;min-width:96px}
+.stat b{display:block;font:600 20px "IBM Plex Mono",monospace;white-space:nowrap}.stat span{font-size:13px;color:var(--mut)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;padding:12px max(4vw,16px) 40px;max-width:1340px;margin:auto;align-items:start}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}
+ body.on{padding-bottom:36vh}
+ body.on .insp{position:fixed;left:0;right:0;bottom:0;z-index:6;max-height:34vh;overflow:auto;border-radius:14px 14px 0 0;box-shadow:0 -10px 30px #0009;padding:12px max(4vw,16px)}
+ body.on .insp .big{font-size:20px;margin:2px 0}.insp h2{font-size:17px;margin-bottom:4px}}
+/* chip */
+.chipbox{position:relative;padding:16px 26px;border-radius:14px;background:linear-gradient(160deg,#20302a,#0c120f);box-shadow:0 18px 40px #0008,inset 0 1px 0 #ffffff1a}
+.chipbox::before,.chipbox::after{content:"";position:absolute;top:24px;bottom:24px;width:12px;background:repeating-linear-gradient(transparent 0 10px,var(--gold) 10px 20px);border-radius:2px;opacity:.85}
+.chipbox::before{left:-8px}.chipbox::after{right:-8px}
+.chiplabel{display:flex;justify-content:space-between;gap:10px;font:600 13px "IBM Plex Mono",monospace;color:#8aa598;margin-bottom:8px}
+.chiplabel i{width:12px;height:12px;border-radius:50%;background:#000a;box-shadow:inset 0 1px 2px #000}
+.board{container-type:inline-size;display:grid;grid-template-columns:44px repeat(8,minmax(0,1fr));gap:4px;position:relative}
+.hd{font:600 12px "IBM Plex Mono",monospace;color:#7f9b8e;display:flex;align-items:center;justify-content:center}
+.cell{position:relative;height:50px;border:1px solid #2c3a34;border-radius:6px;background:var(--chip2);cursor:pointer;padding:2px 3px;
+ font:600 clamp(8px,1.55cqi,13px)/1.15 "IBM Plex Mono",monospace;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;transition:transform .35s,background .2s}
+.cell .ad{position:absolute;top:2px;left:4px;font-size:9px;font-weight:400;color:#6d877b}
+.cell.cl{background:linear-gradient(#26332d,#18211d);color:transparent}
+.cell.cl:hover{border-color:var(--gold)}
+.cell.op{animation:flip .4s}
+@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.cell.op{animation:none}}
+.cell.i{color:var(--cyan)}.cell.d{color:var(--gold)}.cell.w{color:var(--ok);background:#173a2b}
+.cell.sel{outline:2px solid var(--ink);outline-offset:1px}
+.cell.pc{box-shadow:0 0 0 3px var(--red),0 0 14px #ff5c4d88}
+.cell:focus-visible{outline:2px solid var(--gold)}
+@container (max-width:520px){.cell{height:40px}.cell .ad{display:none}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:13px;color:var(--mut)}
+.legend s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;text-decoration:none;vertical-align:-1px}
+/* overlay */
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0b120fe6;border-radius:14px;padding:16px;z-index:3}
+.card{background:var(--bg2);border:1px solid var(--trace);border-radius:12px;padding:22px;max-width:430px;width:100%;box-shadow:0 20px 40px #0009}
+.card p{color:var(--mut);margin:6px 0 14px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;min-height:44px;font-size:16px;background:var(--chip);border:1px solid var(--trace);border-radius:8px;padding:8px 10px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btn{min-height:44px;border:0;border-radius:8px;padding:8px 16px;background:var(--gold);color:#1b1404;font-weight:600;cursor:pointer}
+.btn.g{background:transparent;border:1px solid var(--trace);color:var(--ink)}
+.btn.big{width:100%;margin-top:16px;font-size:18px}
+/* side */
+.side{display:grid;gap:14px}
+.pan{background:#0c2a20;border:1px solid var(--trace);border-radius:12px;padding:16px}
+.insp .big{font:600 24px "IBM Plex Mono",monospace;margin:6px 0;overflow-wrap:anywhere}
+.insp .kind{font-size:13px;color:var(--mut)}
+.mini{display:flex;gap:8px;margin-top:10px}.mini input{flex:1}
+.note{font-size:14px;color:var(--mut);margin:8px 0 0}
+.hint{background:#06201a;border-left:3px solid var(--cyan);padding:8px 10px;border-radius:4px;font-size:14px;margin-top:10px}
+.start{font:600 15px "IBM Plex Mono",monospace;color:var(--red)}
+.slots{display:flex;flex-wrap:wrap;gap:4px 3px;margin:4px 0 10px}
+.slot{width:22px;height:30px;border-bottom:2px solid var(--mut);font:600 17px "IBM Plex Mono",monospace;text-align:center}
+.slot.sp{width:12px;border:0}.slot.ok{border-color:var(--ok);color:var(--ok)}.slot.bad{border-color:var(--red);color:var(--red)}
+.fb{font-size:14px;min-height:1.4em;margin-top:6px}
+details summary{cursor:pointer;font:600 17px "Chakra Petch",sans-serif;min-height:32px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+td,th{border-bottom:1px solid #1d4a3a;padding:5px 6px;text-align:left;vertical-align:top}
+td code,.asc code{font-family:"IBM Plex Mono",monospace;color:var(--cyan);white-space:nowrap}
+.asc{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px;font:13px "IBM Plex Mono",monospace;margin-top:8px}
+.asc span{background:var(--chip);border-radius:4px;padding:3px 5px}
+.log{max-height:180px;overflow:auto;font:13px/1.6 "IBM Plex Mono",monospace;color:var(--mut);margin:0;padding-left:20px}
+.foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;padding:16px;z-index:9}
+.modal.on{display:grid}
+.how{max-width:640px;max-height:90vh;overflow:auto}.how ol{padding-left:20px;margin:8px 0}.how li{margin:6px 0}.how h3{font:600 16px "Chakra Petch",sans-serif;margin:14px 0 0}
+.done h2{font-size:30px;color:var(--gold)}
+.phrase{font:700 clamp(20px,4vw,28px) "Chakra Petch",sans-serif;color:var(--ok);margin:8px 0}
+</style>
+</head>
+<body>
+<header class="top">
+ <div><h1>Caça ao Endereço</h1><p>Aula 07 · Memória e endereçamento — siga as instruções na memória e descubra a frase.</p></div>
+ <div class="stats">
+  <div class="stat"><span>Tempo</span><b id="sTime">00:00</b></div>
+  <div class="stat"><span>Acessos</span><b id="sReads">0</b></div>
+  <div class="stat"><span>Dicas</span><b id="sHints">0</b></div>
+  <button class="btn g" id="howBtn" type="button">Como jogar</button>
+ </div>
+</header>
+
+<main class="wrap">
+ <section>
+  <div class="chipbox">
+   <div class="chiplabel"><i></i><span id="chipName">RAM-128 · quadro —</span><span>128 × 1 byte</span></div>
+   <div class="board" id="board"></div>
+   <div class="ov" id="ov">
+    <form class="card" id="startForm">
+     <h2>Ligar a CPU</h2>
+     <p>Todos que escolherem o mesmo quadro e o mesmo número recebem a mesma memória. Use os valores que o professor passar.</p>
+     <label for="fName">Seu nome (ou da dupla)</label><input id="fName" required autocomplete="name">
+     <div class="row2">
+      <div><label for="fBoard">Quadro</label><select id="fBoard"><option value="0">Quadro 1</option><option value="1">Quadro 2</option><option value="2">Quadro 3</option><option value="3">Quadro 4</option></select></div>
+      <div><label for="fSeed">Número</label><input id="fSeed" inputmode="numeric" value="2026"></div>
+     </div>
+     <button class="btn big" type="submit">Ligar a CPU</button>
+     <button class="btn g" type="button" id="howBtn2" style="width:100%;margin-top:8px">Primeira vez? Veja como jogar</button>
+    </form>
+   </div>
+  </div>
+  <div class="legend"><span><s style="background:#26332d;border:1px solid #445"></s>não lido</span><span><s style="background:var(--cyan)"></s>instrução</span><span><s style="background:var(--gold)"></s>dado</span><span><s style="background:var(--ok)"></s>escrito por você</span><span><s style="background:var(--red)"></s>seu PC</span></div>
+ </section>
+
+ <aside class="side">
+  <div class="pan insp" id="insp"><h2>Inspetor</h2><p class="note">Clique numa caixa do chip para lê-la. Cada caixa nova lida conta como um acesso à memória.</p></div>
+
+  <div class="pan">
+   <h2>Registradores</h2>
+   <p class="start" id="startMsg">CPU desligada</p>
+   <div class="row2">
+    <div><label for="rPC">PC (próxima instrução)</label><input id="rPC" placeholder="0x00"></div>
+    <div><label for="rA">A (acumulador)</label><input id="rA" placeholder="0"></div>
+   </div>
+   <div class="foot"><button class="btn g" id="pcInc" type="button">PC + 1</button><button class="btn g" id="pcGo" type="button">Ir até o PC</button></div>
+   <p class="note">Estes campos são o seu caderno: a CPU é você. No inspetor, os botões “Abrir”, “Saltar” e “Feito” levam à próxima caixa; o raciocínio continua sendo seu. A caixa do PC fica marcada em vermelho.</p>
+  </div>
+
+  <div class="pan">
+   <h2>Saída da CPU</h2>
+   <div class="slots" id="slots"></div>
+   <label for="out">Digite os caracteres impressos (com espaços)</label>
+   <input id="out" autocomplete="off" spellcheck="false" style="text-transform:uppercase;font-family:'IBM Plex Mono',monospace">
+   <div class="foot"><button class="btn" id="check" type="button">Conferir frase</button></div>
+   <div class="fb" id="fb"></div>
+  </div>
+
+  <div class="pan">
+   <details open><summary>Manual da CPU</summary>
+    <table><tbody>
+     <tr><td><code>OUT #n</code></td><td>Imprime o caractere de código <b>n</b> (imediato).</td></tr>
+     <tr><td><code>OUT [e]</code></td><td>Lê o endereço <b>e</b> e imprime o caractere desse código (direto).</td></tr>
+     <tr><td><code>OUT [[e]]</code></td><td>Lê <b>e</b>; o valor lido é outro endereço; lê esse e imprime (indireto).</td></tr>
+     <tr><td><code>OUTS [e]</code></td><td>Imprime um texto: lê <b>e</b>, <b>e+1</b>, <b>e+2</b>… até encontrar o byte 0 (terminador).</td></tr>
+     <tr><td><code>LDA [e]</code></td><td>Copia o conteúdo de <b>e</b> para o registrador A.</td></tr>
+     <tr><td><code>ADD #n</code> <code>SUB #n</code></td><td>A recebe A + n ou A − n.</td></tr>
+     <tr><td><code>STA [e]</code></td><td>Escreve o valor de A no endereço <b>e</b> (substitui o conteúdo).</td></tr>
+     <tr><td><code>OUT A</code></td><td>Imprime o caractere cujo código está em A.</td></tr>
+     <tr><td><code>JMP e</code></td><td>A próxima instrução está no endereço <b>e</b>.</td></tr>
+     <tr><td><code>HLT</code></td><td>Fim do programa.</td></tr>
+    </tbody></table>
+    <p class="note">Depois de cada instrução (exceto JMP), o PC avança 1. Números podem aparecer em decimal (<code>77</code>), hexadecimal (<code>0x4D</code>) ou binário (<code>0b0100 1101</code>): é o mesmo byte escrito de outro jeito.</p>
+   </details>
+  </div>
+
+  <div class="pan">
+   <details><summary>Tabela ASCII (decimal · hex)</summary><div class="asc" id="ascii"></div></details>
+  </div>
+
+  <div class="pan">
+   <details><summary>Diário da CPU</summary><ol class="log" id="log"></ol></details>
+   <div class="foot"><button class="btn g" id="reset" type="button">Reiniciar / trocar quadro</button></div>
+  </div>
+ </aside>
+</main>
+
+<div class="modal" id="mHow"><div class="card how" role="dialog" aria-labelledby="howT">
+ <h2 id="howT">Como jogar</h2>
+ <p>Você é a CPU. A memória guarda instruções, números e endereços misturados. Siga o programa a partir da primeira instrução e ele vai imprimir uma frase.</p>
+ <ol>
+  <li><b>Ligue a CPU</b> com o quadro e o número que o professor passar.</li>
+  <li><b>Vá até o PC</b> (botão “Ir até o PC”). A caixa com borda vermelha é a próxima instrução.</li>
+  <li><b>Execute</b> a instrução consultando o Manual da CPU. Se ela citar outra caixa, use “Abrir 0x…”. Converta o código em letra pela tabela ASCII e digite em “Saída da CPU”.</li>
+  <li><b>Avance</b> com “Feito: PC ← …” ou, num JMP, “Saltar”. Anote em A o que LDA, ADD e SUB produzirem.</li>
+  <li><b>STA escreve</b>: use “Ir até … para escrever” e grave o valor de A. A próxima leitura daquela caixa mostra o valor novo.</li>
+  <li><b>No HLT</b>, clique em “Conferir frase”. Palavras erradas ficam vermelhas: volte às instruções delas. No final, copie o comprovante.</li>
+ </ol>
+ <h3>Exemplo (memória de treino, não é o seu quadro)</h3>
+ <table><thead><tr><th>Endereço</th><th>Conteúdo</th><th>O que a CPU faz</th></tr></thead><tbody>
+  <tr><td>0x20</td><td><code>LDA [0x31]</code></td><td>Lê 0x31: 0b0100 0000 = 64. A = 64</td></tr>
+  <tr><td>0x21</td><td><code>ADD #2</code></td><td>A = 66</td></tr>
+  <tr><td>0x22</td><td><code>OUT A</code></td><td>66 é “B”: imprime B</td></tr>
+  <tr><td>0x23</td><td><code>OUT [[0x30]]</code></td><td>0x30 guarda 0x32; 0x32 guarda 0x43 = 67: imprime C</td></tr>
+  <tr><td>0x24</td><td><code>HLT</code></td><td>Fim. Saída: BC</td></tr>
+ </tbody></table>
+ <p class="note">Pontuação: frase certa, poucos acessos (cada caixa nova lida conta), poucas dicas e pouco tempo. Clicar a esmo custa acessos.</p>
+ <div class="foot"><button class="btn" id="howClose" type="button">Entendi</button></div>
+</div></div>
+<div class="modal" id="mReset"><div class="card"><h2>Reiniciar?</h2><p>Todo o progresso deste quadro (leituras, escritas e saída) será apagado.</p><div class="foot"><button class="btn" id="rsYes" type="button">Reiniciar</button><button class="btn g" id="rsNo" type="button">Cancelar</button></div></div></div>
+<div class="modal" id="mDone"><div class="card done"><h2>Programa concluído!</h2><div class="phrase" id="dPhrase"></div><p id="dStats"></p><div class="foot"><button class="btn" id="dCopy" type="button">Copiar comprovante</button><button class="btn g" id="dClose" type="button">Fechar</button></div><p class="note" id="dMsg"></p></div></div>
+
+<script>
+{
+const PH=["OCEREDNE MU MET ODAD ODOT","ARBMEL DSS O ,ECEUQSE MAR A","STIB OTIO ADRAUG ETYB MU","IUTITSBUS REVERCSE ,AIPOC REL"].map(s=>[...s].reverse().join(''));
+const N=128,$=id=>document.getElementById(id);
+const hx=a=>'0x'+a.toString(16).toUpperCase().padStart(2,'0');
+const num=(v,f)=>f==='hex'?hx(v):f==='bin'?'0b'+v.toString(2).padStart(8,'0').replace(/(\d{4})(\d{4})/,'$1 $2'):String(v);
+const chr=c=>String.fromCharCode(c);
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function gen(ph,seed){for(let t=0;t<60;t++){const g=gen1(ph,seed+t*104729);if(g&&sim(g.mem,g.start).out===ph)return g}}
+function gen1(ph,seed){
+ const R=rng(seed),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pick=a=>a[Math.floor(R()*a.length)];
+ const mem=Array(N).fill(null),D=[],ST=[],L=[];
+ const nd=(v,ptr)=>{const d={v,ptr,f:ptr?pick(['hex','hex','dec']):pick(['dec','hex','bin'])};D.push(d);return d};
+ const M=['imm','imm','dir','dir','dir','ind','ind','calc'];
+ const ws=ph.split(' '),sw=new Set();ws.forEach((w,i)=>{if(i>0&&w.length>=3&&R()<.5)sw.add(i)});if(!sw.size)sw.add(ws.length-1);
+ const chars=[];ws.forEach((w,i)=>{const t=w+(i<ws.length-1?' ':'');if(sw.has(i))chars.push({s:t});else for(const x of t)chars.push({c:x})});
+ const nc=chars.filter(x=>x.c).length;let k=0;
+ chars.forEach(x=>{
+  if(x.s){const st={s:x.s,f:pick(['dec','hex'])};ST.push(st);L.push({op:'OUTS',st});return}
+  const ch=x.c,c=ch.charCodeAt(0);let m=pick(M);
+  if(k===1)m='calc';if(k===3)m='ind';if(k===5||k===nc-3)m='sto';k++;
+  if(m==='imm')L.push({op:'OUT#',n:c,f:pick(['dec','hex'])});
+  else if(m==='dir')L.push({op:'OUT[]',d:nd(c)});
+  else if(m==='ind'){const d=nd(c);L.push({op:'OUT[[]]',d:nd(d,1)})}
+  else if(m==='calc'){const k=ri(2,9),add=R()<.5;L.push({op:'LDA[]',d:nd(add?c-k:c+k)},{op:add?'ADD#':'SUB#',n:k},{op:'OUTA'})}
+  else{let o;do o=ri(65,90);while(o===c);const y=nd(o);L.push({op:'LDA[]',d:nd(c)},{op:'STA[]',d:y},{op:'OUT[]',d:y})}
+ });
+ L.push({op:'HLT'});
+ const ch=[];for(let i=0;i<L.length;){const n=Math.min(ri(2,4),L.length-i);ch.push(L.slice(i,i+n));i+=n}
+ const used=new Uint8Array(N);
+ const run=len=>{const ok=[];for(let s=0;s+len<=N;s++){let f=1;for(let t=0;t<len;t++)if(used[s+t]){f=0;break}if(f)ok.push(s)}if(!ok.length)return -1;const s=pick(ok);for(let t=0;t<len;t++)used[s+t]=1;return s};
+ const pos=ch.map((c,j)=>run(c.length+(j<ch.length-1?1:0)));if(pos.includes(-1))return null;
+ for(const st of ST){st.a=run(st.s.length+1);if(st.a<0)return null;[...st.s].forEach((x,i)=>mem[st.a+i]={k:'d',v:x.charCodeAt(0),f:st.f});mem[st.a+st.s.length]={k:'d',v:0,f:'dec'}}
+ for(const d of D){const fr=[];for(let a=0;a<N;a++)if(!used[a])fr.push(a);if(!fr.length)return null;d.a=pick(fr);used[d.a]=1}
+ for(const d of D)mem[d.a]={k:'d',v:d.ptr?d.v.a:d.v,f:d.f};
+ ch.forEach((c,j)=>{c.forEach((s,t)=>mem[pos[j]+t]={k:'i',op:s.op,a:s.d?s.d.a:s.st?s.st.a:undefined,n:s.n,f:s.f||'dec'});if(j<ch.length-1)mem[pos[j]+c.length]={k:'i',op:'JMP',a:pos[j+1]}});
+ const OPS=['OUT#','OUT[]','OUT[[]]','LDA[]','ADD#','SUB#','STA[]','JMP','OUTA','OUTS'];
+ for(let a=0;a<N;a++)if(!mem[a]){
+  if(R()<.55)mem[a]={k:'d',v:R()<.5?ri(65,90):ri(0,255),f:pick(['dec','hex','bin'])};
+  else{const op=pick(OPS);mem[a]={k:'i',op,a:ri(0,N-1),n:op==='OUT#'?ri(65,90):ri(1,9),f:pick(['dec','hex'])}}
+ }
+ return{mem,start:pos[0]};
+}
+function sim(mem,start){
+ let pc=start,A=0,out='';const m=mem.map(c=>({...c})),reads=new Set(),known=new Set();
+ const val=a=>{if(!m[a])return NaN;if(!known.has(a))reads.add(a);return m[a].k==='d'?m[a].v:NaN};
+ for(let s=0;s<2000;s++){const c=m[pc];if(!c||c.k!=='i')break;reads.add(pc);let nx=pc+1;
+  switch(c.op){case'OUT#':out+=chr(c.n);break;case'OUT[]':out+=chr(val(c.a));break;case'OUT[[]]':out+=chr(val(val(c.a)));break;
+  case'OUTA':out+=chr(A);break;case'OUTS':for(let j=0;j<40;j++){const v=val(c.a+j);if(!v)break;out+=chr(v)}break;case'LDA[]':A=val(c.a);break;case'ADD#':A+=c.n;break;case'SUB#':A-=c.n;break;
+  case'STA[]':m[c.a]={k:'d',v:A,f:'dec'};known.add(c.a);break;case'JMP':nx=c.a;break;case'HLT':return{out,min:reads.size}}
+  pc=nx}
+ return{out,min:0};
+}
+const itext=c=>{const E=c.a??0,e=hx(E);return({'OUT#':`OUT #${num(c.n,c.f)}`,'OUT[]':`OUT [${e}]`,'OUT[[]]':`OUT [[${e}]]`,'OUTA':'OUT A','OUTS':`OUTS [${e}]`,'LDA[]':`LDA [${e}]`,
+ 'ADD#':`ADD #${c.n}`,'SUB#':`SUB #${c.n}`,'STA[]':`STA [${e}]`,'JMP':`JMP ${e}`,'HLT':'HLT'})[c.op]};
+const iexp=c=>{const E=c.a??0,e=hx(E);return({'OUT#':'Modo imediato: o número já está na instrução. Converta-o pela tabela ASCII.',
+ 'OUT[]':`Modo direto: leia a caixa ${e} (decimal ${E}); o conteúdo é o código do caractere.`,
+ 'OUT[[]]':`Modo indireto: a caixa ${e} guarda um endereço. Leia-a, depois leia o endereço que ela indica.`,
+ 'OUTA':'Imprime o caractere cujo código está agora no registrador A.',
+ 'OUTS':`Texto: comece em ${e} e imprima byte a byte (${e}, ${hx(E+1)}, ...) até achar um byte 0, como “estoque” no mapa da aula.`,
+ 'LDA[]':`Leitura: copie o conteúdo de ${e} para A. A memória não muda.`,
+ 'ADD#':`Some ${c.n} ao valor de A (a conta acontece na CPU).`,'SUB#':`Subtraia ${c.n} do valor de A (a conta acontece na CPU).`,
+ 'STA[]':`Escrita: grave o valor de A na caixa ${e}. Use “Escrever” no inspetor dessa caixa: o conteúdo antigo é substituído.`,
+ 'JMP':`Salto: o PC passa a ser ${e}, sem somar 1.`,'HLT':'Fim do programa: confira a frase.'})[c.op]};
+
+let G,S,sel=null,KEY,wOpen=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem('cae:last',KEY)}catch(e){}};
+function load(b,seed,name){
+ KEY=`cae:${b}:${seed}`;G=gen(PH[b],seed+b*7919);G.ph=PH[b];const r=sim(G.mem,G.start);G.min=r.min;G.okSim=r.out===G.ph;
+ let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ S=s||{name,b,seed,t0:Date.now(),open:{},w:{},out:'',hints:0,checks:0,log:[],done:0,tEnd:0,pc:hx(G.start),A:''};
+ if(name)S.name=name;
+ $('ov').style.display='none';document.body.classList.add('on');$('chipName').textContent=`RAM-128 · quadro ${b+1} · nº ${seed}`;
+ $('startMsg').textContent=`Primeira instrução: PC = ${hx(G.start)} (decimal ${G.start})`;
+ $('rPC').value=S.pc;$('rA').value=S.A;$('out').value=S.out;sel=G.start;
+ drawBoard();drawInsp();drawSlots();drawLog();tick();save();
+}
+function cellView(a){
+ if(a in S.w)return{cls:'w',t:String(S.w[a])};
+ if(!S.open[a])return{cls:'cl',t:''};
+ const c=G.mem[a];return c.k==='i'?{cls:'i',t:itext(c)}:{cls:'d',t:num(c.v,c.f)};
+}
+function pcAddr(){const v=$('rPC').value.trim();const n=/^0x/i.test(v)?parseInt(v,16):parseInt(v,10);return n>=0&&n<N?n:-1}
+function drawBoard(flip){
+ const pc=pcAddr();let h='<div></div>';for(let c=0;c<8;c++)h+=`<div class="hd">+${c}</div>`;
+ for(let r=0;r<16;r++){h+=`<div class="hd">${hx(r*8)}</div>`;for(let c=0;c<8;c++){const a=r*8+c,v=cellView(a);
+  h+=`<button type="button" class="cell ${v.cls}${a===sel?' sel':''}${a===pc?' pc':''}${a===flip?' op':''}" data-a="${a}" aria-label="Endereço ${hx(a)}${v.t?': '+v.t:' (não lido)'}"><span class="ad">${hx(a)}</span>${v.t}</button>`}}
+ $('board').innerHTML=h;$('sReads').textContent=Object.keys(S.open).length;$('sHints').textContent=S.hints;
+}
+function addLog(t){S.log.push(t);drawLog()}
+function drawLog(){$('log').innerHTML=S.log.slice(-200).map(t=>`<li>${t}</li>`).join('')}
+function drawInsp(showHint){
+ const a=sel;if(a==null)return;const c=G.mem[a],open=S.open[a]||(a in S.w),v=cellView(a);
+ let h=`<h2>Inspetor · ${hx(a)} <span class="kind">(decimal ${a})</span></h2>`;
+ if(!open)h+=`<p class="note">Caixa ainda não lida.</p><button class="btn" id="iRead" type="button">Ler esta caixa (1 acesso)</button>`;
+ else{
+  h+=`<div class="kind">${a in S.w?'Valor escrito por você':c.k==='i'?'Instrução':'Dado (1 byte)'}</div><div class="big">${v.t}</div>`;
+  if(a in S.w&&S.open[a])h+=`<p class="note">Conteúdo antes da sua escrita: ${c.k==='i'?itext(c):num(c.v,c.f)}</p>`;
+  if(c.k==='i'&&!(a in S.w)){const f=[];
+   if(['OUT[]','OUT[[]]','LDA[]','OUTS'].includes(c.op))f.push(`<button class="btn" type="button" data-go="${c.a}">Abrir ${hx(c.a)}</button>`);
+   if(c.op==='STA[]')f.push(`<button class="btn" type="button" data-go="${c.a}" data-nr="1">Ir até ${hx(c.a)} para escrever</button>`);
+   if(c.op==='JMP')f.push(`<button class="btn" type="button" data-pc="${c.a}">Saltar: PC ← ${hx(c.a)}</button>`);
+   else if(c.op!=='HLT')f.push(`<button class="btn g" type="button" data-pc="${(a+1)%N}">Feito: PC ← ${hx((a+1)%N)}</button>`);
+   h+=`<div class="foot">${f.join('')}</div>`}
+  if(a!==pcAddr()&&pcAddr()>=0)h+=`<div class="foot"><button class="btn g" type="button" data-go="${pcAddr()}">Voltar ao PC (${hx(pcAddr())})</button></div>`;
+  if(c.k==='i'&&!(a in S.w))h+=showHint?`<div class="hint">${iexp(c)}</div>`:`<button class="btn g" id="iHint" type="button" style="margin-top:8px">O que esta instrução faz? (+1 dica)</button>`;
+ }
+ if(!wOpen&&!(a in S.w))h+=`<div class="foot"><button class="btn g" id="iWo" type="button">Escrever aqui (STA)</button></div>`;
+ else h+=`<label for="iW">Escrever nesta caixa (STA)</label><div class="mini"><input id="iW" inputmode="numeric" placeholder="valor 0–255"><button class="btn" id="iWb" type="button">Gravar</button></div>`;
+ if(a in S.w)h+=`<button class="btn g" id="iUndo" type="button" style="margin-top:8px">Desfazer escrita</button>`;
+ $('insp').innerHTML=h;
+}
+function read(a){if(!S.open[a]){S.open[a]=1;const c=G.mem[a];addLog(`leu ${hx(a)} → ${a in S.w?S.w[a]:c.k==='i'?itext(c):num(c.v,c.f)}`);drawBoard(a);save()}else drawBoard()}
+$('board').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b||!G)return;sel=+b.dataset.a;wOpen=false;if(!S.open[sel]&&!(sel in S.w))read(sel);else drawBoard();drawInsp()});
+function goTo(a,noRead){sel=a;wOpen=!!noRead;if(!noRead&&!S.open[a]&&!(a in S.w))read(a);else drawBoard();drawInsp();const b=document.querySelector(`.cell[data-a="${a}"]`);b&&b.focus({preventScroll:true});if(noRead)$('iW')?.focus()}
+$('insp').addEventListener('click',e=>{
+ const t=e.target.closest('[data-go],[data-pc]');
+ if(t){if(t.dataset.pc!=null){$('rPC').value=hx(+t.dataset.pc);S.pc=$('rPC').value;save();goTo(+t.dataset.pc)}else goTo(+t.dataset.go,!!t.dataset.nr);return}
+ const id=e.target.id;if(id==='iWo'){wOpen=true;drawInsp();$('iW').focus();return}
+ if(id==='iRead'){read(sel);drawInsp()}
+ if(id==='iHint'){S.hints++;save();drawBoard();drawInsp(1)}
+ if(id==='iWb'){const t=$('iW').value.trim();const n=/^0x/i.test(t)?parseInt(t,16):/^0b/i.test(t)?parseInt(t.slice(2).replace(/\s/g,''),2):parseInt(t,10);
+  if(!(n>=0&&n<=255)){$('iW').setCustomValidity('Um byte guarda de 0 a 255');$('iW').reportValidity();return}
+  S.w[sel]=n;addLog(`escreveu ${n} em ${hx(sel)}`);save();drawBoard();drawInsp()}
+ if(id==='iUndo'){delete S.w[sel];addLog(`desfez escrita em ${hx(sel)}`);save();drawBoard();drawInsp()}
+});
+$('insp').addEventListener('input',e=>{if(e.target.id==='iW')e.target.setCustomValidity('')});
+$('board').addEventListener('keydown',e=>{const b=e.target.closest('.cell');if(!b)return;const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-8,ArrowDown:8}[e.key];if(d==null)return;e.preventDefault();const a=(+b.dataset.a+d+N)%N;document.querySelector(`.cell[data-a="${a}"]`).focus()});
+$('rPC').addEventListener('input',()=>{S.pc=$('rPC').value;save();drawBoard()});
+$('rA').addEventListener('input',()=>{S.A=$('rA').value;save()});
+$('pcInc').onclick=()=>{const p=pcAddr();if(p<0)return;$('rPC').value=hx((p+1)%N);S.pc=$('rPC').value;save();drawBoard()};
+$('pcGo').onclick=()=>{const p=pcAddr();if(p<0)return;sel=p;if(!S.open[p]&&!(p in S.w))read(p);else drawBoard();drawInsp();document.querySelector('.cell.sel')?.focus()};
+function drawSlots(marks){
+ const o=($('out').value||'').toUpperCase();
+ $('slots').innerHTML=[...G.ph].map((ch,i)=>ch===' '?`<span class="slot sp"></span>`:`<span class="slot ${marks?marks[i]:''}">${(o[i]&&o[i]!==' ')?o[i].replace('<','&lt;'):''}</span>`).join('');
+}
+$('out').addEventListener('input',()=>{S.out=$('out').value.toUpperCase();save();drawSlots();$('fb').textContent=''});
+$('check').onclick=()=>{
+ if(!G)return;S.checks++;const o=S.out.trim().replace(/\s+/g,' '),ws=G.ph.split(' '),ow=o.split(' ');
+ const ok=ws.map((w,i)=>ow[i]===w);const marks=[];let i=0;ws.forEach((w,k)=>{for(const _ of w)marks[i++]=ok[k]?'ok':'bad';marks[i++]=''});
+ drawSlots(marks);const n=ok.filter(Boolean).length;save();
+ if(n===ws.length){if(!S.done){S.done=1;S.tEnd=Date.now();save()}finish()}
+ else $('fb').textContent=`${n} de ${ws.length} palavras corretas. Volte às instruções das palavras marcadas em vermelho.`;
+};
+const fmtT=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function tick(){if(S)$('sTime').textContent=fmtT((S.done?S.tEnd:Date.now())-S.t0)}
+setInterval(tick,1000);
+function proof(){return`Caça ao Endereço · ${S.name} · quadro ${S.b+1} nº ${S.seed} · frase: ${G.ph} · tempo ${fmtT(S.tEnd-S.t0)} · acessos ${Object.keys(S.open).length} (mínimo ${G.min}) · dicas ${S.hints} · conferências ${S.checks}`}
+function finish(){
+ $('dPhrase').textContent=G.ph;const r=Object.keys(S.open).length;
+ $('dStats').textContent=`${S.name}, você executou o programa em ${fmtT(S.tEnd-S.t0)}, com ${r} acessos à memória (o mínimo possível é ${G.min}) e ${S.hints} dica(s).`;
+ $('dMsg').textContent='';$('mDone').classList.add('on');
+}
+$('dCopy').onclick=async()=>{try{await navigator.clipboard.writeText(proof());$('dMsg').textContent='Comprovante copiado. Cole no AVA ou envie ao professor.'}catch(e){$('dMsg').textContent=proof()}};
+$('dClose').onclick=()=>$('mDone').classList.remove('on');
+const howOpen=()=>{$('mHow').classList.add('on');$('howClose').focus()};$('howBtn').onclick=howOpen;$('howBtn2').onclick=howOpen;$('howClose').onclick=()=>$('mHow').classList.remove('on');
+$('mHow').addEventListener('click',e=>{if(e.target.id==='mHow')$('mHow').classList.remove('on')});
+$('reset').onclick=()=>$('mReset').classList.add('on');
+$('rsNo').onclick=()=>$('mReset').classList.remove('on');
+$('rsYes').onclick=()=>{try{localStorage.removeItem(KEY);localStorage.removeItem('cae:last')}catch(e){}$('mReset').classList.remove('on');G=null;S=null;
+ $('ov').style.display='';document.body.classList.remove('on');$('board').innerHTML='';$('insp').innerHTML='<h2>Inspetor</h2>';$('slots').innerHTML='';$('log').innerHTML='';$('out').value='';$('startMsg').textContent='CPU desligada';$('sTime').textContent='00:00';$('sReads').textContent='0';$('sHints').textContent='0';$('fb').textContent=''};
+$('startForm').addEventListener('submit',e=>{e.preventDefault();const sd=parseInt($('fSeed').value,10)||0;load(+$('fBoard').value,sd,$('fName').value.trim())});
+$('ascii').innerHTML=[32,44,46,...Array.from({length:26},(_,i)=>65+i)].map(c=>`<span><code>${c===32?'␠':chr(c)}</code> ${c} · ${hx(c)}</span>`).join('');
+try{const k=localStorage.getItem('cae:last');if(k){const s=JSON.parse(localStorage.getItem(k));if(s)load(s.b,s.seed,s.name)}}catch(e){}
+}
+</script>
+</body>
+</html>
